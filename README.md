@@ -1,6 +1,5 @@
-# The Unofficial Guide
 
-<!-- Replace this line with your name and which corpus you picked. -->
+# The Unofficial Guide
 
 > **This file is your submission.** Fill it in as you go — most sections get
 > written during the milestone that produces them, not at the end.
@@ -350,3 +349,20 @@ allowed improvement so the before/after comparison remains attributable.
      differently, and why?
 
      Milestone 5. -->
+
+
+## Capstone
+
+Miguel Amaro | City Guide
+
+### What This Extends
+I am extending The Unofficial Guide, my Unit 1 retrieval-augmented generation (RAG) application. The extension focuses on making its execution measurable and observable rather than changing its core retrieval capabilities.
+
+### The Unofficial Guide
+I chose Shape A — Deploy and Instrument. I will use a documented local execution path and add structured logging to record each request, its output, execution time, and token usage. This will allow me to evaluate the application's operational behavior and measure its cost.
+
+### Out of Scope
+Adding another retrieval strategy or embedding model.
+Changing the existing document chunking strategy.
+Rebuilding the application interface.
+
