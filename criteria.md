@@ -159,3 +159,83 @@ destination recommendation.
      The whole reason the originals stay visible is so someone can see what you
      said before you knew the answer.
      ───────────────────────────────────────────────────────────────────────── -->
+
+
+### Capstone
+
+## 1. Deployed endpoint answers under 5 seconds
+
+The HTTP `/ask` endpoint returns a valid response in under 5 seconds for 100%
+of test requests (or times out gracefully with an error).
+
+**Why this target:**
+Response latency under 5 seconds is not perceived negatively by users. The
+pipeline latency (`duration_ms` in the audit log, measured with `time.perf_counter()`)
+must include the retrieval gate and prompt callbacks but excludes final printing
+and log writing. At 5 seconds, users do not experience undue frustration, and
+the system can serve multiple concurrent requests within typical web server
+timeouts.
+
+---
+
+## 2. All requests produce exactly one audit log record
+
+Every CLI question (`python app.py ask`) and every valid HTTP POST `/ask`
+request must produce exactly one JSONL record in `logs/runs.jsonl`, including
+answered, refused, and error cases. Invalid HTTP requests without a question do
+not run the pipeline and do not produce a record.
+
+**Why this target:**
+Complete audit logging is required for observability. Every query — whether it
+succeeded, was refused, or failed — must be traceable in the log so that system
+behavior can be reproduced, costs audited, and performance analyzed. The 100%
+target ensures no queries are lost.
+
+---
+
+## 3. Error messages contain the model API's explanation
+
+When the Gemini API is unavailable or rejects a request, the error record
+(`status: "error"`) must include the original API exception message in the
+`error_type` field (the exception class name, e.g., `APIError`,
+`RateLimitError`) for 100% of error cases.
+
+**Why this target:**
+Observability into failure modes depends on understanding *why* the model is
+unavailable. The API's own error message (class name and any available context)
+tells operators whether the issue is a quota, rate limit, authentication
+failure, or service outage. Capturing the error type lets on-call engineers
+route the problem to the right team.
+
+---
+
+## 4. Cost per request stays below $0.001 USD
+
+Each non-cached, non-refused query (`estimated_cost_usd` including input and
+output tokens) must stay below $0.001 per request. For at least 10 sampled
+requests, the highest observed cost is under $0.001 (the actual highest measured
+was $0.000429).
+
+**Why this target:**
+The system is designed to answer narrow questions about travel destination
+guides. These are fact lookups with bounded context (5–10 retrieved chunks, a
+modest prompt). Token counts are small, so costs should be trivial. A $0.001
+budget ensures that even if pricing changes slightly or token counts rise due
+to longer docs, the system remains economical to operate. The 10-sample baseline
+shows this target is achievable.
+
+---
+
+## 5. Cached requests do not populate cost columns
+
+For cached requests (`cache_hit: true`), the cost-related fields
+(`input_tokens`, `output_tokens`, `input_price_per_1m_usd`, `output_price_per_1m_usd`,
+`estimated_cost_usd`) must be `null` or zero; they must not be populated as if
+a model call occurred.
+
+**Why this target:**
+Cached requests bypass the Gemini API entirely and consume zero tokens. Populating
+cost columns with meaningful values would be semantically misleading — the
+request did not incur any API charges. Nulling these fields makes the audit log
+accurate and prevents double-counting cached responses as if they were billable
+API calls.
