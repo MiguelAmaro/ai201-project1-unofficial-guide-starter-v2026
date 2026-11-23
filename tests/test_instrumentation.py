@@ -25,6 +25,8 @@ class InstrumentationTests(unittest.TestCase):
         self.enterContext(patch.object(app, "__file__", str(root / "app.py")))
         self.enterContext(patch.object(config, "CACHE_DIR", root / "cache"))
         self.enterContext(patch.object(config, "CACHE_ENABLED", True))
+        self.enterContext(patch.object(config, "GEMINI_INPUT_PRICE_PER_1M", None))
+        self.enterContext(patch.object(config, "GEMINI_OUTPUT_PRICE_PER_1M", None))
         self.enterContext(patch.object(generate, "_call_times", []))
         self.enterContext(patch.object(generate, "_session_calls", 0))
         self.enterContext(patch.object(generate, "_session_prompt_tokens", 0))
@@ -48,6 +50,10 @@ class InstrumentationTests(unittest.TestCase):
         )
         with patch.object(store, "search", return_value=[result]), patch.object(
             generate, "_get_client", return_value=client
+        ), patch.object(
+            config, "GEMINI_INPUT_PRICE_PER_1M", 0.25
+        ), patch.object(
+            config, "GEMINI_OUTPUT_PRICE_PER_1M", 2.0
         ), contextlib.redirect_stdout(io.StringIO()):
             answer = app._ask_one("Question?", "city_guides", "v2", None, 0.5)
             first = self.log_path.read_text(encoding="utf-8")
@@ -66,6 +72,9 @@ class InstrumentationTests(unittest.TestCase):
             self.assertEqual(record["sources"], ["guide.md"])
             self.assertEqual(record["best_distance"], 0.2)
             self.assertEqual(record["threshold"], 0.5)
+            self.assertEqual(record["model"], config.MODEL)
+            self.assertEqual(record["input_price_per_1m_usd"], 0.25)
+            self.assertEqual(record["output_price_per_1m_usd"], 2.0)
             self.assertIsNone(record["error_type"])
             self.assertGreaterEqual(record["duration_ms"], 0)
             self.assertIsNotNone(datetime.fromisoformat(record["timestamp_utc"]).utcoffset())
@@ -73,6 +82,8 @@ class InstrumentationTests(unittest.TestCase):
             [(r["cache_hit"], r["input_tokens"], r["output_tokens"]) for r in records],
             [(False, 12, 4), (True, 0, 0)],
         )
+        self.assertAlmostEqual(records[0]["estimated_cost_usd"], 0.000011)
+        self.assertEqual(records[1]["estimated_cost_usd"], 0.0)
 
     def test_refusal_records_retrieved_sources_and_empty_retrieval(self):
         result = SimpleNamespace(source="far.md", text="Context", distance=0.9)
@@ -125,6 +136,8 @@ class InstrumentationTests(unittest.TestCase):
         self.assertEqual(record["status"], "error")
         self.assertEqual(record["error_type"], "RuntimeError")
         self.assertEqual(record["question"], question)
+        self.assertEqual(record["model"], config.MODEL)
+        self.assertIsNone(record["estimated_cost_usd"])
         self.assertIn(type(record["duration_ms"]), (int, float))
         self.assertGreaterEqual(record["duration_ms"], 0)
         self.assertIsNone(record["answer"])
@@ -139,12 +152,84 @@ class InstrumentationTests(unittest.TestCase):
         )
         with patch.object(store, "search", return_value=[result]), patch.object(
             generate, "_get_client", return_value=client
+        ), patch.object(
+            config, "GEMINI_INPUT_PRICE_PER_1M", 0.25
+        ), patch.object(
+            config, "GEMINI_OUTPUT_PRICE_PER_1M", 2.0
         ):
             app.instrumented_ask("Question?")
         record = self.records()[0]
         self.assertEqual(record["input_tokens"], 7)
         self.assertIsNone(record["output_tokens"])
+        self.assertIsNone(record["estimated_cost_usd"])
         self.assertFalse(record["cache_hit"])
+
+    def test_missing_prices_leave_cost_unknown(self):
+        def fake_pipeline(*args, **kwargs):
+            generate.query_measurements.get().update(input_tokens=12, output_tokens=4)
+            return {"answer": "Answer", "refused": False}
+
+        with patch.object(app, "ask_pipeline", side_effect=fake_pipeline):
+            for input_price, output_price in ((None, None), (0.25, None), (None, 2.0)):
+                with patch.object(
+                    config, "GEMINI_INPUT_PRICE_PER_1M", input_price
+                ), patch.object(
+                    config, "GEMINI_OUTPUT_PRICE_PER_1M", output_price
+                ):
+                    app.instrumented_ask("Question?")
+
+        records = self.records()
+        self.assertEqual(len(records), 3)
+        for record in records:
+            self.assertIsNone(record["estimated_cost_usd"])
+        self.assertEqual(records[1]["input_price_per_1m_usd"], 0.25)
+        self.assertEqual(records[2]["output_price_per_1m_usd"], 2.0)
+
+    def test_missing_token_counts_leave_cost_unknown(self):
+        counts = iter(((None, 4), (12, None), (None, None), (0, 0)))
+
+        def fake_pipeline(*args, **kwargs):
+            input_tokens, output_tokens = next(counts)
+            generate.query_measurements.get().update(
+                input_tokens=input_tokens, output_tokens=output_tokens
+            )
+            return {"answer": "Answer", "refused": False}
+
+        with patch.object(app, "ask_pipeline", side_effect=fake_pipeline), patch.object(
+            config, "GEMINI_INPUT_PRICE_PER_1M", 0.25
+        ), patch.object(config, "GEMINI_OUTPUT_PRICE_PER_1M", 2.0):
+            for _ in range(4):
+                app.instrumented_ask("Question?")
+
+        records = self.records()
+        self.assertEqual(len(records), 4)
+        self.assertEqual([r["estimated_cost_usd"] for r in records], [None, None, None, 0.0])
+
+    def test_error_record_uses_available_token_measurements(self):
+        def fake_pipeline(*args, **kwargs):
+            generate.query_measurements.get().update(input_tokens=12, output_tokens=4)
+            raise RuntimeError("failure after token measurement")
+
+        with patch.object(app, "ask_pipeline", side_effect=fake_pipeline), patch.object(
+            config, "GEMINI_INPUT_PRICE_PER_1M", 0.25
+        ), patch.object(config, "GEMINI_OUTPUT_PRICE_PER_1M", 2.0):
+            with self.assertRaises(RuntimeError):
+                app.instrumented_ask("Question?")
+
+        record = self.records()[0]
+        self.assertEqual(record["status"], "error")
+        self.assertEqual(record["model"], config.MODEL)
+        self.assertAlmostEqual(record["estimated_cost_usd"], 0.000011)
+
+    def test_optional_price_parses_and_warns_on_invalid_values(self):
+        name = "GEMINI_INPUT_PRICE_PER_1M"
+        for value, expected in (("", None), ("0", 0.0), ("1.25", 1.25)):
+            with self.subTest(value=value), patch.dict(config.os.environ, {name: value}):
+                self.assertEqual(config._optional_price(name), expected)
+        for value in ("invalid", "-1", "inf", "nan"):
+            with self.subTest(value=value), patch.dict(config.os.environ, {name: value}):
+                with self.assertWarnsRegex(UserWarning, name):
+                    self.assertIsNone(config._optional_price(name))
 
     def test_timer_stops_before_log_writing(self):
         append_run = app._append_run

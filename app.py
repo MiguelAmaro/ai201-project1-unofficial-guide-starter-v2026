@@ -16,9 +16,11 @@ editing config.py.
 import argparse
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import sys
 import time
+import warnings
 
 import config
 
@@ -244,6 +246,29 @@ def ask_pipeline(
 
 
 def _append_run(record):
+    input_price = config.GEMINI_INPUT_PRICE_PER_1M
+    output_price = config.GEMINI_OUTPUT_PRICE_PER_1M
+    input_tokens = record["input_tokens"]
+    output_tokens = record["output_tokens"]
+    record["model"] = config.MODEL
+    record["input_price_per_1m_usd"] = input_price
+    record["output_price_per_1m_usd"] = output_price
+    record["estimated_cost_usd"] = None
+    if (
+        input_price is not None
+        and output_price is not None
+        and input_tokens is not None
+        and output_tokens is not None
+    ):
+        cost = (
+            input_tokens / 1_000_000 * input_price
+            + output_tokens / 1_000_000 * output_price
+        )
+        if math.isfinite(cost):
+            record["estimated_cost_usd"] = cost
+        else:
+            warnings.warn("Estimated Gemini cost is too large to represent.")
+
     log_path = Path(__file__).resolve().parent / "logs" / "runs.jsonl"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as log:

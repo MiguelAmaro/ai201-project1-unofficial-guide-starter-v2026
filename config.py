@@ -7,8 +7,10 @@ You'll edit THRESHOLD in Milestone 4 and the chunking numbers in Milestone 3.
 Anything you set in your .env file wins over the defaults here.
 """
 
+import math
 import os
 from pathlib import Path
+import warnings
 
 from dotenv import load_dotenv
 
@@ -59,6 +61,24 @@ THRESHOLD = 0.5
 # says so with a real error message rather than a stack trace if you forget.
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 MODEL = os.getenv("AI201_MODEL", "gemini-3.5-flash-lite")
+
+
+def _optional_price(name: str) -> float | None:
+    value = os.getenv(name, "").strip()
+    if not value:
+        return None
+    try:
+        price = float(value)
+    except ValueError:
+        price = float("nan")
+    if not math.isfinite(price) or price < 0:
+        warnings.warn(f"{name} must be a finite, nonnegative number; cost is unavailable.")
+        return None
+    return price
+
+
+GEMINI_INPUT_PRICE_PER_1M = _optional_price("GEMINI_INPUT_PRICE_PER_1M")
+GEMINI_OUTPUT_PRICE_PER_1M = _optional_price("GEMINI_OUTPUT_PRICE_PER_1M")
 
 
 # ─── Rate limiting and quota guards ──────────────────────────────────────────

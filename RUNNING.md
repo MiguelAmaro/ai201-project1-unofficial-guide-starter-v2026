@@ -233,6 +233,12 @@ gate and prompt callbacks, but excludes final answer printing and log writing.
 Token counts come from the individual model response, or are `null` when not
 reported; a cache hit uses zero tokens. A refusal has no model usage.
 
+To estimate Gemini API cost, set `GEMINI_INPUT_PRICE_PER_1M` and
+`GEMINI_OUTPUT_PRICE_PER_1M` in `.env` to the current USD rates for your
+configured model and plan. Each record includes the model, both rates, and
+`estimated_cost_usd`. The estimate is `null` if either rate or token count is
+unavailable; it is not a billing statement.
+
 ---
 
 ## Stretch features
