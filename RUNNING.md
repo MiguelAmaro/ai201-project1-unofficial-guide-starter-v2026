@@ -274,3 +274,56 @@ units.
 
 `results/` is deliberately **not** in `.gitignore`. Your run logs are evidence
 that the test actually happened, and they're part of what gets graded.
+
+
+### Unit 9 Capstone - Path B: Local Execution
+
+**Query instrumentation and cost estimation** are built into the system. Every question appends one JSON record to `logs/runs.jsonl` with timing, token counts, model name, and estimated cost.
+
+#### Set up cost estimation (optional)
+
+To populate `estimated_cost_usd` in each audit record:
+
+1. **Find your model's current pricing** on [Google's Gemini API pricing page](https://aistudio.google.com/docs/pricing). Your project uses `gemini-3.5-flash-lite` by default.
+
+2. **Look up the standard paid tier rates** for input and output tokens per 1M tokens (USD). For `gemini-3.5-flash-lite` as of November 2026:
+   - Input: **$0.30** per 1M tokens
+   - Output: **$2.50** per 1M tokens
+   
+   Different tiers (Batch, Flex, Priority) have different rates; the `Standard` tier is the default.
+
+3. **Add both environment variables to `.env`** (do not edit `.env.example` with your actual values):
+   ```
+   GEMINI_INPUT_PRICE_PER_1M=0.30
+   GEMINI_OUTPUT_PRICE_PER_1M=2.50
+   ```
+
+4. **Restart your application.** The rates are read once at startup:
+   ```bash
+   python app.py ask "your question"
+   ```
+
+5. **Inspect the audit log:**
+   ```bash
+   cat logs/runs.jsonl
+   # or on Windows: type logs\runs.jsonl
+   ```
+
+Each record includes `model`, `input_price_per_1m_usd`, `output_price_per_1m_usd`, and `estimated_cost_usd` (USD cost for that one query).
+
+#### How cost estimation works
+
+- **Measured tokens** come from the actual model response. Missing token counts produce `estimated_cost_usd: null`.
+- **Cache hits** use zero tokens, so cost is zero.
+- **Refusals** (gate rejects the question) use zero tokens, so cost is zero.
+- **Pipeline errors** (e.g., API down) still record available measurements; cost is `null` if tokens weren't captured.
+- **Rates are optional.** If you don't set them, all costs are `null`; the log still records everything else.
+- **This is an estimate, not a bill.** Your actual charges depend on your plan tier (Free, Standard, Batch, Flex, Priority), context caching, grounding features, and Google's current pricing. Confirm your costs against your bill.
+
+#### Documentation in the code
+
+- [config.py](F:\Dev\codepath\ai201\ai201-project1-unofficial-guide-starter-v2026\config.py:72–91): `_optional_price()` parses and validates rates; `GEMINI_INPUT_PRICE_PER_1M`, `GEMINI_OUTPUT_PRICE_PER_1M` read from `.env`.
+- [app.py](F:\Dev\codepath\ai201\ai201-project1-unofficial-guide-starter-v2026\app.py:272–282): `_append_run()` reads rates from config, multiplies by per-query token counts, and records all three to the JSONL audit log.
+- [generate.py](F:\Dev\codepath\ai201\ai201-project1-unofficial-guide-starter-v2026\generate.py:40–47): `query_measurements` context var holds per-query token counts. `_record_tokens()` extracts input and output tokens from each API response.
+
+
