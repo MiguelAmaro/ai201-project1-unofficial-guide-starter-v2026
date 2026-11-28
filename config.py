@@ -23,7 +23,8 @@ load_dotenv(ROOT / ".env")
 # Options are the folder names inside corpora/. See corpora/README.md.
 
 CORPUS = os.getenv("AI201_CORPUS", "campus_life")
-
+HARNESS_TEST = os.getenv("AI201_HARNESS_TEST", "0")
+    
 
 # ─── Chunking (Milestone 3) ──────────────────────────────────────────────────
 # These are deliberately plain, generic numbers. Milestone 3 is where you
@@ -85,7 +86,7 @@ GEMINI_OUTPUT_PRICE_PER_1M = _optional_price("GEMINI_OUTPUT_PRICE_PER_1M")
 # You should not need to touch these. They exist so that a runaway loop costs
 # you a warning instead of your whole day's allowance.
 
-REQUESTS_PER_MINUTE = 30       # outgoing calls the limiter will allow per minute
+REQUESTS_PER_MINUTE = 15       # outgoing calls the limiter will allow per minute
 SESSION_REQUEST_BUDGET = 300   # stop and warn rather than draining the daily quota
 MAX_RETRIES = 4                # on 429 / resource-exhausted, with backoff
 
