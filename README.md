@@ -416,3 +416,23 @@ $0.03038
 
 ### Criteria 5 Diagnosis
 The observability system failed to assign the semantically correct value of `null` to the request-cost fields when a cached response was served. The issue was addressed by modifying the generation module to return `None` for all five request-cost fields when model generation is bypassed due to a cache hit.
+
+### What it Costs?
+The average estimated cost per uncached request was approximately $0.000256, measured across 12 requests using the recorded input and output token counts and their respective model pricing rates.
+
+Assuming 100 users each submit one uncached request per day, the estimated daily model cost would be:
+
+100 × $0.000256 = $0.0256 per day.
+
+Over 30 days, this would amount to approximately $0.77 in model generation costs, excluding infrastructure and other operational expenses.
+
+
+### What's still broken?
+Although the measured requests satisfied the cost criterion, the original threshold of $0.001 was relatively generous compared to the maximum observed cost of $0.0003641. I would tighten the threshold to $0.0005 and evaluate it against a larger and more diverse set of questions.
+
+
+### What I'd do next?
+My next priority would be implementing persistent monitoring of request latency, error rates, cache utilization, and estimated costs. This would allow operational regressions to be identified without manually inspecting individual JSONL records.
+
+### How I used AI?
+I used ChatGPT to help formulate acceptance criteria, reason about instrumentation semantics, diagnose evaluation failures, and understand subprocess isolation and API rate limits. I used GitHub Copilot to assist with implementing the evaluation harness, while reviewing its behavior against the acceptance criteria and inspecting the resulting evaluation evidence.
