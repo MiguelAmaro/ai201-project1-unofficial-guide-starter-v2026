@@ -238,7 +238,7 @@ def generate(prompt: str, system: str | None = None, cache: bool = True) -> str:
         if hit is not None:
             _cache_hits += 1
             if measurements is not None:
-                measurements.update(cache_hit=True, input_tokens=0, output_tokens=0)
+                measurements.update(cache_hit=True, input_tokens=None, output_tokens=None)
             return hit
 
     if measurements is not None:

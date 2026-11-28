@@ -73,17 +73,19 @@ class InstrumentationTests(unittest.TestCase):
             self.assertEqual(record["best_distance"], 0.2)
             self.assertEqual(record["threshold"], 0.5)
             self.assertEqual(record["model"], config.MODEL)
-            self.assertEqual(record["input_price_per_1m_usd"], 0.25)
-            self.assertEqual(record["output_price_per_1m_usd"], 2.0)
             self.assertIsNone(record["error_type"])
             self.assertGreaterEqual(record["duration_ms"], 0)
             self.assertIsNotNone(datetime.fromisoformat(record["timestamp_utc"]).utcoffset())
         self.assertEqual(
             [(r["cache_hit"], r["input_tokens"], r["output_tokens"]) for r in records],
-            [(False, 12, 4), (True, 0, 0)],
+            [(False, 12, 4), (True, None, None)],
         )
+        self.assertEqual(records[0]["input_price_per_1m_usd"], 0.25)
+        self.assertEqual(records[0]["output_price_per_1m_usd"], 2.0)
         self.assertAlmostEqual(records[0]["estimated_cost_usd"], 0.000011)
-        self.assertEqual(records[1]["estimated_cost_usd"], 0.0)
+        self.assertIsNone(records[1]["input_price_per_1m_usd"])
+        self.assertIsNone(records[1]["output_price_per_1m_usd"])
+        self.assertIsNone(records[1]["estimated_cost_usd"])
 
     def test_refusal_records_retrieved_sources_and_empty_retrieval(self):
         result = SimpleNamespace(source="far.md", text="Context", distance=0.9)

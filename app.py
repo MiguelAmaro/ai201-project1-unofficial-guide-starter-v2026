@@ -251,11 +251,13 @@ def _append_run(record):
     input_tokens = record["input_tokens"]
     output_tokens = record["output_tokens"]
     record["model"] = config.MODEL
-    record["input_price_per_1m_usd"] = input_price
-    record["output_price_per_1m_usd"] = output_price
+    cache_hit = record.get("cache_hit") is True
+    record["input_price_per_1m_usd"] = None if cache_hit else input_price
+    record["output_price_per_1m_usd"] = None if cache_hit else output_price
     record["estimated_cost_usd"] = None
     if (
-        input_price is not None
+        not cache_hit
+        and input_price is not None
         and output_price is not None
         and input_tokens is not None
         and output_tokens is not None
